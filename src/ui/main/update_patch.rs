@@ -1,54 +1,22 @@
-use relm4::{
-    prelude::*,
-    Sender
-};
-
-use gtk::glib::clone;
-
-use crate::*;
-use crate::ui::components::*;
+use relm4::Sender;
+use relm4::prelude::*;
 
 use super::{App, AppMsg};
+use crate::ui::components::*;
+use crate::*;
 
-pub fn update_patch(sender: ComponentSender<App>, progress_bar_input: Sender<ProgressBarMsg>) {
+pub fn update_patch(sender: ComponentSender<App>, _progress_bar_input: Sender<ProgressBarMsg>) {
     sender.input(AppMsg::SetDownloading(true));
 
     let config = Config::get().unwrap();
 
     std::thread::spawn(move || {
-        let result = jadeite::get_latest()
-            .and_then(|patch| patch.install(config.patch.path, clone!(
-                #[strong]
-                sender,
-
-                move |state| {
-                    match &state {
-                        InstallerUpdate::DownloadingError(err) => {
-                            tracing::error!("Downloading failed: {err}");
-
-                            sender.input(AppMsg::Toast {
-                                title: tr!("downloading-failed"),
-                                description: Some(err.to_string())
-                            });
-                        }
-
-                        InstallerUpdate::UnpackingError(err) => {
-                            tracing::error!("Unpacking failed: {err}");
-
-                            sender.input(AppMsg::Toast {
-                                title: tr!("unpacking-failed"),
-                                description: Some(err.clone())
-                            });
-                        }
-        
-                        _ => ()
-                    }
-
-                    #[allow(unused_must_use)] {
-                        progress_bar_input.send(ProgressBarMsg::UpdateFromState(state));
-                    }
-                }
-            )));
+        let result = jadeite::get_latest().and_then(|patch| {
+            Ok(std::fs::write(
+                config.patch.path.join(".version"),
+                patch.version.version
+            )?)
+        });
 
         if let Err(err) = result {
             tracing::error!("Failed to download latest patch version");
